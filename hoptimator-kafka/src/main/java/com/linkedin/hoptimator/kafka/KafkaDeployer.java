@@ -130,7 +130,8 @@ public class KafkaDeployer implements Deployer, Validated {
   @Override
   public void update() throws SQLException {
     String topicName = source.table();
-    int partitions = DeployerUtils.parseIntOption(source.options(), "partitions", DEFAULT_PARTITIONS);
+    // null = option was not specified by user, leave the partition count of an existing topic alone
+    @Nullable Integer requestedPartitions = DeployerUtils.parseIntOption(source.options(), "partitions", null);
     short replicationFactor = DeployerUtils.parseIntOption(source.options(), "replicationFactor", DEFAULT_REPLICATION_FACTOR).shortValue();
     @Nullable Long retention = DeployerUtils.parseLongOption(source.options(), "retention", null);
 
@@ -139,9 +140,10 @@ public class KafkaDeployer implements Deployer, Validated {
 
       if (topic != null) {
         // Topic exists, update it
-        updateExistingTopic(admin, topicName, topic, partitions, retention);
+        updateExistingTopic(admin, topicName, topic, requestedPartitions, retention);
       } else {
         // Topic doesn't exist, create it
+        int partitions = requestedPartitions != null ? requestedPartitions : DEFAULT_PARTITIONS;
         log.info("Topic {} does not exist. Creating with partitions={}, replicationFactor={}, retention={}",
             topicName, partitions, replicationFactor, retention != null ? retention : DEFAULT_RETENTION);
         createTopic(admin, topicName, partitions, replicationFactor, retention);
@@ -227,11 +229,11 @@ public class KafkaDeployer implements Deployer, Validated {
    * Updates an existing Kafka topic (increases partitions and/or changes retention).
    */
   private void updateExistingTopic(AdminClient admin, String topicName, TopicDescription topic,
-      int partitions, @Nullable Long retention) throws Exception {
+      @Nullable Integer partitions, @Nullable Long retention) throws Exception {
     log.info("Topic {} already exists with {} partitions", topicName, topic.partitions().size());
     int actualPartitions = topic.partitions().size();
 
-    if (partitions > actualPartitions) {
+    if (partitions != null && partitions > actualPartitions) {
       log.info("Increasing partitions from {} to {} for topic {}", actualPartitions, partitions, topicName);
       admin.createPartitions(Map.of(topicName, NewPartitions.increaseTo(partitions))).all().get();
     }

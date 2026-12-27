@@ -140,6 +140,28 @@ class KafkaDeployerTest {
   }
 
   @Test
+  void testUpdateExistingTopicKeepsPartitionsWhenOptionAbsent() throws Exception {
+    Source source = new Source("db", List.of("KAFKA", "SmallTopic"), Collections.emptyMap());
+
+    TopicDescription topicDesc = mockTopicWithPartitions(3);
+    DescribeTopicsResult describeResult = mock(DescribeTopicsResult.class);
+    KafkaFuture<TopicDescription> future = KafkaFuture.completedFuture(topicDesc);
+
+    when(describeResult.topicNameValues()).thenReturn(Map.of("SmallTopic", future));
+    when(mockAdmin.describeTopics(anyList())).thenReturn(describeResult);
+
+    CreatePartitionsResult partitionsResult = mock(CreatePartitionsResult.class);
+    lenient().when(partitionsResult.all()).thenReturn(KafkaFuture.completedFuture(null));
+    lenient().when(mockAdmin.createPartitions(any())).thenReturn(partitionsResult);
+
+    KafkaDeployer deployer = createDeployer(source);
+    deployer.update();
+
+    verify(mockAdmin, never()).createPartitions(any());
+    verify(mockAdmin, never()).createTopics(anyList());
+  }
+
+  @Test
   void testCreateExistingTopicIncreasesPartitions() throws Exception {
     Source source = new Source("db", List.of("KAFKA", "GrowingTopic"),
         Map.of("partitions", "15"));
